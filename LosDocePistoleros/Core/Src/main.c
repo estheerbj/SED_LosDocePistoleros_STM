@@ -21,7 +21,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "trigger.h"
+#include "laser.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -94,6 +95,8 @@ int main(void)
   MX_ADC1_Init();
   MX_TIM3_Init();
   /* USER CODE BEGIN 2 */
+  laser_init();
+  trigger_reset();
 
   /* USER CODE END 2 */
 
@@ -101,6 +104,21 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
+    /* USER CODE BEGIN 3 */
+	  if (trigger_consume()) {
+	        laser_pulso();
+	    }
+	    laser_update();
+
+	    // Fin de partida
+	    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el alser no esta activo
+	    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, fin ? GPIO_PIN_SET : GPIO_PIN_RESET);  // LED rojo
+
+	    if (trigger_cambio()) {
+	        // LCD
+	    }
+    /* USER CODE END 3 */
+
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
@@ -335,7 +353,10 @@ static void MX_GPIO_Init(void)
 }
 
 /* USER CODE BEGIN 4 */
-
+void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
+{
+    trigger_exti(GPIO_Pin);
+}
 /* USER CODE END 4 */
 
 /**
