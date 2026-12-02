@@ -24,6 +24,7 @@
 #include "trigger.h"
 #include "laser.h"
 #include "fotodiodo.h"
+#include "puntuacion.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -102,6 +103,7 @@ int main(void)
   laser_init();
   trigger_reset();
   fotodiodo_init();
+  puntuacion_init();
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -114,6 +116,7 @@ int main(void)
 	    }
 	    laser_update();
 	    fotodiodo_update();
+	    puntuacion_update();
 
 	    // Fin de partida
 	    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el alser no esta activo
