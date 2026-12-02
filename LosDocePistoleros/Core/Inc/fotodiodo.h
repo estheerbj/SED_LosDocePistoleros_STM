@@ -6,7 +6,7 @@
 #include <stdint.h>
 
 #define NUM_FOTODIODOS    3U
-#define UMBRAL_FOTODIODO  4000U
+#define UMBRAL_FOTODIODO  3500U
 
 void     fotodiodo_init(void);
 void     fotodiodo_update(void);
