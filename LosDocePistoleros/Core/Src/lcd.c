@@ -45,11 +45,11 @@ void lcd_mostrar_balas(uint8_t balas)
 
 void lcd_update(void)
 {
-    // --- Inicialización por pasos, sin bloquear ---
+    // Inicialización por pasos, sin bloquear
     if (!listo) {
         if ((HAL_GetTick() - t_ref) < espera_ms) return;   // aún toca esperar
 
-        switch (paso) {
+        switch (paso) { // Secuencia de arranque LCD
             case 0: lcd_nibble(0x3, 0); espera_ms = 6; break;   // modo 8 bits (1ª vez)
             case 1: lcd_nibble(0x3, 0); espera_ms = 2; break;   // (2ª vez)
             case 2: lcd_nibble(0x3, 0); espera_ms = 2; break;   // (3ª vez)
@@ -64,18 +64,16 @@ void lcd_update(void)
         return;
     }
 
-    // --- Escritura del texto cuando hay un valor pendiente ---
+    // Escritura del texto cuando hay un valor pendiente
     if (pendiente) {
         pendiente = false;
 
-        // Texto "BALAS: NN/10", escrito a mano para no usar sprintf
-        char txt[13] = "BALAS: 00/00";
-        txt[7]  = (char)('0' + balas_pend / 10);
-        txt[8]  = (char)('0' + balas_pend % 10);
-        txt[10] = (char)('0' + BALAS_MAX / 10);
-        txt[11] = (char)('0' + BALAS_MAX % 10);
+        // Texto
+               char txt[10] = "BALAS: 00";
+               txt[7] = (char)('0' + balas_pend / 10);
+               txt[8] = (char)('0' + balas_pend % 10);
 
-        lcd_comando(0x80);                  // cursor al principio de la línea 1
-        for (uint8_t i = 0; i < 12; i++) lcd_dato((uint8_t)txt[i]);
+               lcd_comando(0x80);                  // cursor al principio de la línea 1
+               for (uint8_t i = 0; i < 9; i++) lcd_dato((uint8_t)txt[i]);
     }
 }
