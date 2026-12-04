@@ -16,6 +16,9 @@ static uint32_t espera_ms = 50;     // espera antes del siguiente paso
 static bool     pendiente = false;  // hay un valor nuevo por escribir
 static uint8_t  balas_pend = 0;
 
+static bool     pendiente_pts = false;
+static uint16_t puntos_pend = 0;
+
 // Envía un nibble (4 bits) con un pulso en E
 static void lcd_nibble(uint8_t nibble, uint8_t rs)
 {
@@ -76,4 +79,23 @@ void lcd_update(void)
                lcd_comando(0x80);                  // cursor al principio de la línea 1
                for (uint8_t i = 0; i < 9; i++) lcd_dato((uint8_t)txt[i]);
     }
+
+    if (pendiente_pts) {
+            pendiente_pts = false;
+
+            char txt[12] = "PUNTOS: 000";
+            txt[8]  = (char)('0' + (puntos_pend / 100) % 10);
+            txt[9]  = (char)('0' + (puntos_pend / 10) % 10);
+            txt[10] = (char)('0' + (puntos_pend % 10));
+
+            lcd_comando(0xC0);                  // cursor al principio de la línea 2
+            for (uint8_t i = 0; i < 11; i++) lcd_dato((uint8_t)txt[i]);
+        }
 }
+
+void lcd_mostrar_puntos(uint16_t puntos)
+{
+    puntos_pend = puntos;
+    pendiente_pts = true;
+}
+

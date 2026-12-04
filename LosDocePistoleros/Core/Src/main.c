@@ -110,6 +110,8 @@ int main(void)
   lcd_init();
   fotodiodo_init();
   puntuacion_init();
+
+  lcd_mostrar_puntos(puntuacion_get_actual());
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -136,6 +138,10 @@ int main(void)
         // LCD
         lcd_mostrar_balas(trigger_balas());
     }
+
+    if (puntuacion_cambio()) {
+            lcd_mostrar_puntos(puntuacion_get_actual());
+        }
   }
   /* USER CODE END 3 */
 }
