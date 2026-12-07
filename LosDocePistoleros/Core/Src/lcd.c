@@ -19,6 +19,9 @@ static uint8_t  balas_pend = 0;
 static bool     pendiente_pts = false;
 static uint16_t puntos_pend = 0;
 
+static bool pentiente_tiempo = false;
+static uint8_t tiempo_pend = 0;
+
 // Envía un nibble (4 bits) con un pulso en E
 static void lcd_nibble(uint8_t nibble, uint8_t rs)
 {
@@ -91,6 +94,16 @@ void lcd_update(void)
             lcd_comando(0xC0);                  // cursor al principio de la línea 2
             for (uint8_t i = 0; i < 11; i++) lcd_dato((uint8_t)txt[i]);
         }
+    if (pendiente_tiempo) {
+            pendiente_tiempo = false;
+
+            char txt[7] = "T: 00s";
+            txt[3] = (char)('0' + (tiempo_pend / 10) % 10);
+            txt[4] = (char)('0' + (tiempo_pend % 10));
+
+            lcd_comando(0x8A);                  // Línea 1, columna 10 (deja col 9 como espacio)
+            for (uint8_t i = 0; i < 6; i++) lcd_dato((uint8_t)txt[i]);
+        }
 }
 
 void lcd_mostrar_puntos(uint16_t puntos)
@@ -99,3 +112,8 @@ void lcd_mostrar_puntos(uint16_t puntos)
     pendiente_pts = true;
 }
 
+void lcd_mostrar_tiempo(uint8_t segundos)
+{
+    tiempo_pend = segundos;
+    pendiente_tiempo = true;
+}
