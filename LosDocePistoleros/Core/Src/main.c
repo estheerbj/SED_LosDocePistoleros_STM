@@ -32,6 +32,7 @@
 #include "fotodiodo.h"
 #include "puntuacion.h"
 #include "servo.h"
+#include "tiempo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -52,7 +53,30 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
+typedef enum{
+	REPOSO,
+	JUGANDO,
+	FIN
+}EstadoPartida;
 
+static EstadoPartida estado_partida = REPOSO;
+
+/* Función auxiliar con detección de flanco y antirrebote para el botón de inicio (PA0) */
+static bool boton_inicio_pulsado(void)
+{
+    static uint8_t  anterior = 0;
+    static uint32_t t_ultimo = 0;
+    uint8_t  actual = (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_SET) ? 1U : 0U;
+    uint32_t ahora  = HAL_GetTick();
+    bool     evento = false;
+
+    if (actual && !anterior && (ahora - t_ultimo) > 50U) {
+        t_ultimo = ahora;
+        evento   = true;
+    }
+    anterior = actual;
+    return evento;
+}
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -106,6 +130,7 @@ int main(void)
   lcd_init();
   fotodiodo_init();
   puntuacion_init();
+  tiempo_init();
   servo_init();
 
   lcd_mostrar_puntos(puntuacion_get_actual());
