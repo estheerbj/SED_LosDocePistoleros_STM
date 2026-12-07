@@ -124,7 +124,7 @@ int main(void)
         laser_pulso();
     }
     laser_update();
-    fotodiodo_update();
+    //fotodiodo_update();
     puntuacion_update();
 
     /* Si el fotodiodo i detecta el láser, activa la secuencia de su servo i */

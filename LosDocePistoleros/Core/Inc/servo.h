@@ -16,9 +16,9 @@
 #define SERVO_US_ANTIHORARIO    1600   /* giro sentido antihorario (vuelta)     */
 
 /* Tiempos calibrados en milisegundos (ajústalos probando en la maqueta física) */
-#define SERVO_T_IDA_MS          500   /* tiempo girando en sentido horario     */
+#define SERVO_T_IDA_MS          650   /* tiempo girando en sentido horario     */
 #define SERVO_T_ESPERA_MS       1500   /* tiempo parado antes de volver         */
-#define SERVO_T_VUELTA_MS       500    /* tiempo girando en sentido antihorario */
+#define SERVO_T_VUELTA_MS       650    /* tiempo girando en sentido antihorario */
 
 void servo_init(void);                       /* arranca los 3 PWM y deja las botellas arriba (en estado parado) */
 void servo_update(void);                     /* máquina de estados: llamar en cada vuelta del while(1)           */
