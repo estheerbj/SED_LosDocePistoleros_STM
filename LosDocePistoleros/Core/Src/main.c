@@ -37,12 +37,16 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+typedef enum{
+	REPOSO,
+	JUGANDO,
+	FIN
+}EstadoPartida;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define DEBOUNCE_INICIO_MS  50
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -53,20 +57,24 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-typedef enum{
-	REPOSO,
-	JUGANDO,
-	FIN
-}EstadoPartida;
-
 static EstadoPartida estado_partida = REPOSO;
+/* USER CODE END PV */
 
+/* Private function prototypes -----------------------------------------------*/
+void SystemClock_Config(void);
+/* USER CODE BEGIN PFP */
+static bool boton_inicio_pulsado(void);
+static void iniciar_nueva_partida(void);
+/* USER CODE END PFP */
+
+/* Private user code ---------------------------------------------------------*/
+/* USER CODE BEGIN 0 */
 /* Función auxiliar con detección de flanco y antirrebote para el botón de inicio (PA0) */
 static bool boton_inicio_pulsado(void)
 {
     static uint8_t  anterior = 0;
     static uint32_t t_ultimo = 0;
-    uint8_t  actual = (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_SET) ? 1U : 0U;
+    uint8_t  actual = (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_SET) ? 1 : 0;
     uint32_t ahora  = HAL_GetTick();
     bool     evento = false;
 
@@ -77,17 +85,17 @@ static bool boton_inicio_pulsado(void)
     anterior = actual;
     return evento;
 }
-/* USER CODE END PV */
 
-/* Private function prototypes -----------------------------------------------*/
-void SystemClock_Config(void);
-/* USER CODE BEGIN PFP */
-
-/* USER CODE END PFP */
-
-/* Private user code ---------------------------------------------------------*/
-/* USER CODE BEGIN 0 */
-
+/* Prepara todos los módulos para arrancar una partida limpia */
+static void iniciar_nueva_partida(void)
+{
+    trigger_reset();
+    puntuacion_init();
+    servo_reset();
+    lcd_mostrar_balas(trigger_balas());
+    lcd_mostrar_puntos(puntuacion_get_actual());
+    tiempo_iniciar();
+}
 /* USER CODE END 0 */
 
 /**
@@ -133,6 +141,7 @@ int main(void)
   tiempo_init();
   servo_init();
 
+  lcd_mostrar_balas(trigger_balas());
   lcd_mostrar_puntos(puntuacion_get_actual());
   /* USER CODE END 2 */
 
@@ -140,38 +149,87 @@ int main(void)
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* USER CODE END WHILE */
+	  /* USER CODE END WHILE */
 
-    /* USER CODE BEGIN 3 */
-    lcd_update();                          // avanza la inicialización / escribe
+	  /* USER CODE BEGIN 3 */
+	  switch (estado_partida)
+	  {
+	      case REPOSO:
+	           /* LED verde fijo: esperando botón de inicio (PA0) */
+	           HAL_GPIO_WritePin(GPIOD, LD1_Pin, GPIO_PIN_SET);
+	           HAL_GPIO_WritePin(GPIOD, LD2_Pin | LD3_Pin, GPIO_PIN_RESET);
 
-    if (trigger_consume()) {
-        laser_pulso();
-    }
-    laser_update();
-    //fotodiodo_update();
-    puntuacion_update();
+	           /* Descarta pulsaciones del gatillo mientras no haya empezado la partida */
+	           (void)trigger_consume();
 
-    /* Si el fotodiodo i detecta el láser, activa la secuencia de su servo i */
-    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
-        if (fotodiodo_impacto(i)) {
-             servo_tumbar(i);
-        }
-    }
-    servo_update();
+	            if (boton_inicio_pulsado()) {
+	                iniciar_nueva_partida();
+	                estado_partida = JUGANDO;
+	            }
+	            break;
 
-    // Fin de partida
-    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el alser no esta activo
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, fin ? GPIO_PIN_SET : GPIO_PIN_RESET);  // LED rojo
+	       case JUGANDO:
+	            /* LED naranja encendido durante la partida */
+	            HAL_GPIO_WritePin(GPIOD, LD2_Pin, GPIO_PIN_SET);
+	            HAL_GPIO_WritePin(GPIOD, LD1_Pin | LD3_Pin, GPIO_PIN_RESET);
 
-    if (trigger_cambio()) {
-        // LCD
-        lcd_mostrar_balas(trigger_balas());
-    }
+	            /* Cuenta atrás de 5 s por bala (resta 1 bala si se agota el tiempo) */
+	            tiempo_update();
 
-    if (puntuacion_cambio()) {
-            lcd_mostrar_puntos(puntuacion_get_actual());
-        }
+	            /* Disparo del jugador */
+	            if (trigger_consume()) {
+	                laser_pulso();
+	                if (trigger_sin_balas()) {
+	                    tiempo_detener();
+	                 } else {
+	                    tiempo_reiniciar();     /* Reinicia cuenta atrás a 05s para la siguiente bala */
+	                 }
+	            }
+
+	            /* Lectura de impactos y actualización de puntuación y caída de botellas */
+	            fotodiodo_update();           /* Descomentar cuando estén conectados los fotodiodos */
+	            puntuacion_update();
+
+	            for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+	                if (fotodiodo_impacto(i)) {
+	                    servo_tumbar(i);
+	                }
+	            }
+
+	            /* Transición a FIN cuando no quedan balas y ha terminado el último pulso láser */
+	            if (trigger_sin_balas() && !laser_activo()) {
+	                tiempo_detener();
+	                estado_partida = FIN;
+	            }
+	            break;
+
+	       case FIN:
+	            /* LED rojo fijo: partida terminada */
+	            HAL_GPIO_WritePin(GPIOD, LD3_Pin, GPIO_PIN_SET);
+	            HAL_GPIO_WritePin(GPIOD, LD1_Pin | LD2_Pin, GPIO_PIN_RESET);
+
+	            (void)trigger_consume();
+
+	            /* Permite reiniciar una nueva partida al volver a pulsar PA0 */
+	            if (boton_inicio_pulsado()) {
+	                iniciar_nueva_partida();
+	                estado_partida = JUGANDO;
+	            }
+	            break;
+	   }
+
+	   /* Tareas periféricas no bloqueantes (se ejecutan en cualquier estado) */
+	   laser_update();
+	   servo_update();
+
+	   if (trigger_cambio()) {
+	       lcd_mostrar_balas(trigger_balas());
+	   }
+	   if (puntuacion_cambio()) {
+	       lcd_mostrar_puntos(puntuacion_get_actual());
+	   }
+
+	   lcd_update();
   }
   /* USER CODE END 3 */
 }
