@@ -31,6 +31,7 @@
 #include "lcd.h"
 #include "fotodiodo.h"
 #include "puntuacion.h"
+#include "servo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -107,6 +108,9 @@ int main(void)
   puntuacion_init();
 
   lcd_mostrar_puntos(puntuacion_get_actual());
+
+  HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_2);
+  __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, 1600);   // 2000 sentido antihorario
   /* USER CODE END 2 */
 
   /* Infinite loop */
