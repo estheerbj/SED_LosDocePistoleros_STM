@@ -106,11 +106,9 @@ int main(void)
   lcd_init();
   fotodiodo_init();
   puntuacion_init();
+  servo_init();
 
   lcd_mostrar_puntos(puntuacion_get_actual());
-
-  HAL_TIM_PWM_Start(&htim1, TIM_CHANNEL_2);
-  __HAL_TIM_SET_COMPARE(&htim1, TIM_CHANNEL_2, 1600);   // 2000 sentido antihorario
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -128,6 +126,14 @@ int main(void)
     laser_update();
     fotodiodo_update();
     puntuacion_update();
+
+    /* Si el fotodiodo i detecta el láser, activa la secuencia de su servo i */
+    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
+        if (fotodiodo_impacto(i)) {
+             servo_tumbar(i);
+        }
+    }
+    servo_update();
 
     // Fin de partida
     bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el alser no esta activo
