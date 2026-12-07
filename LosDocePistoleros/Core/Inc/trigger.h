@@ -13,5 +13,6 @@ void    trigger_reset(void);              // reset de balas (10 balas de nuevo)
 uint8_t trigger_balas(void);              // balas que quedan (LCD)
 bool    trigger_sin_balas(void);          // true si no queda ninguna
 bool    trigger_cambio(void);             // true una vez cada vez que cambian las balas
+bool    trigger_penalizar_tiempo(void);   // resta 1 bala al agotar los 5 s sin disparar
 
 #endif

@@ -51,3 +51,11 @@ bool trigger_cambio(void)
     if (cambio) { cambio = false; return true; }
     return false;
 }
+
+bool trigger_penalizar_tiempo(void)
+{
+    if (balas == 0) return false;
+    balas--;
+    cambio = true;
+    return true;
+}
