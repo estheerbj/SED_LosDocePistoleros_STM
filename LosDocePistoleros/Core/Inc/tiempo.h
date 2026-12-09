@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TIEMPO_BALA_SEG   5U
+#define TIEMPO_BALA_SEG   5
 
 void    tiempo_init(void);        /* Muestra 05s en espera (timer parado)          */
 void    tiempo_iniciar(void);     /* Arranca la cuenta atrás desde 05s             */

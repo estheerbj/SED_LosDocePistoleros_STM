@@ -33,6 +33,7 @@
 #include "fotodiodo.h"
 #include "puntuacion.h"
 #include "servo.h"
+#include "tiempo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -78,57 +79,32 @@ static void cambiar_estado(EstadoJuego_t nuevo)
 }
 /* USER CODE END 0 */
 
-/**
-  * @brief  The application entry point.
-  * @retval int
-  */
 int main(void)
 {
-
-  /* USER CODE BEGIN 1 */
-
-  /* USER CODE END 1 */
-
-  /* MCU Configuration--------------------------------------------------------*/
-
-  /* Reset of all peripherals, Initializes the Flash interface and the Systick. */
   HAL_Init();
-
-  /* USER CODE BEGIN Init */
-
-  /* USER CODE END Init */
-
-  /* Configure the system clock */
   SystemClock_Config();
 
-  /* USER CODE BEGIN SysInit */
-
-  /* USER CODE END SysInit */
-
-  /* Initialize all configured peripherals */
   MX_GPIO_Init();
   MX_DMA_Init();
   MX_ADC1_Init();
   MX_TIM3_Init();
   MX_I2C3_Init();
   MX_TIM1_Init();
+
   /* USER CODE BEGIN 2 */
   laser_init();
   trigger_reset();
   lcd_init();
   fotodiodo_init();
   puntuacion_init();
+  tiempo_init();
   servo_init();
 
   cambiar_estado(ESTADO_INICIO);
   /* USER CODE END 2 */
 
-  /* Infinite loop */
-  /* USER CODE BEGIN WHILE */
   while (1)
   {
-    /* USER CODE END WHILE */
-
     /* USER CODE BEGIN 3 */
     uint32_t ahora = HAL_GetTick();
 
@@ -147,6 +123,7 @@ int main(void)
                 HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET); /* Apaga LED rojo */
                 trigger_reset();
                 puntuacion_init();
+                tiempo_init();
 
                 lcd_mostrar_puntos(puntuacion_get_actual());
                 lcd_mostrar_balas(trigger_balas());
@@ -166,21 +143,29 @@ int main(void)
             break;
 
         case ESTADO_JUGANDO:
-        	ESTADO_JUGANDO:
-        	            if (estado_nuevo)
-        	            {
-        	                estado_nuevo = false;
-        	                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
-        	                trigger_reset();
-        	                puntuacion_init();
-        	                lcd_mostrar_puntos(puntuacion_get_actual());
-        	                lcd_mostrar_balas(trigger_balas());
-        	            }
+            if (estado_nuevo)
+            {
+                estado_nuevo = false;
+                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
+                trigger_reset();
+                puntuacion_init();
+                lcd_mostrar_puntos(puntuacion_get_actual());
+                lcd_mostrar_balas(trigger_balas());
+                tiempo_iniciar();
+            }
 
-        	            if (trigger_consume())
-        	            {
-        	                laser_pulso();
-        	            }
+            /* Cuenta atrás de 5 s por bala */
+            tiempo_update();
+
+            if (trigger_consume())
+            {
+                laser_pulso();
+                if (trigger_sin_balas()) {
+                    tiempo_detener();
+                } else {
+                    tiempo_reiniciar();
+                }
+            }
 
             /* 2. Comprobación de impactos y tumbado de dianas */
             for (uint8_t i = 0; i < NUM_SERVOS; i++)
@@ -207,52 +192,45 @@ int main(void)
             /* 4. Transición a fin de partida al agotar munición y terminar el pulso */
             if (trigger_sin_balas() && !laser_activo())
             {
+                tiempo_detener();
                 cambiar_estado(ESTADO_FIN_PARTIDA);
             }
             break;
 
         case ESTADO_FIN_PARTIDA:
-        if (estado_nuevo)
-        {
-            estado_nuevo = false;
-            HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_SET); /* LED rojo encendido */
-            lcd_mostrar_fin();
-            lcd_mostrar_puntos(puntuacion_get_actual());
-        }
+            if (estado_nuevo)
+            {
+                estado_nuevo = false;
+                tiempo_detener();
+                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_SET); /* LED rojo encendido */
+                lcd_mostrar_fin();
+                lcd_mostrar_puntos(puntuacion_get_actual());
+            }
 
-        (void)trigger_consume();
+            (void)trigger_consume();
 
-        if ((ahora - t_estado_ms) >= 10000)
-                    {
-                        cambiar_estado(ESTADO_INICIO);
-                    }
+            if ((ahora - t_estado_ms) >= 10000U)
+            {
+                cambiar_estado(ESTADO_INICIO);
+            }
             break;
 
         default:
-             cambiar_estado(ESTADO_INICIO);
-                    break;
+            cambiar_estado(ESTADO_INICIO);
+            break;
     }
   }
   /* USER CODE END 3 */
 }
 
-/**
-  * @brief System Clock Configuration
-  * @retval None
-  */
 void SystemClock_Config(void)
 {
   RCC_OscInitTypeDef RCC_OscInitStruct = {0};
   RCC_ClkInitTypeDef RCC_ClkInitStruct = {0};
 
-  /** Configure the main internal regulator output voltage
-  */
   __HAL_RCC_PWR_CLK_ENABLE();
   __HAL_PWR_VOLTAGESCALING_CONFIG(PWR_REGULATOR_VOLTAGE_SCALE1);
 
-  /** Initializes the RCC Oscillators according to the specified parameters
-  * in the RCC_OscInitTypeDef structure.
-  */
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSE;
   RCC_OscInitStruct.HSEState = RCC_HSE_ON;
   RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
@@ -266,8 +244,6 @@ void SystemClock_Config(void)
     Error_Handler();
   }
 
-  /** Initializes the CPU, AHB and APB buses clocks
-  */
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
                               |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
   RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
@@ -288,33 +264,15 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 }
 /* USER CODE END 4 */
 
-/**
-  * @brief  This function is executed in case of error occurrence.
-  * @retval None
-  */
 void Error_Handler(void)
 {
-  /* USER CODE BEGIN Error_Handler_Debug */
-  /* User can add his own implementation to report the HAL error return state */
   __disable_irq();
   while (1)
   {
   }
-  /* USER CODE END Error_Handler_Debug */
 }
 #ifdef USE_FULL_ASSERT
-/**
-  * @brief  Reports the name of the source file and the source line number
-  *         where the assert_param error has occurred.
-  * @param  file: pointer to the source file name
-  * @param  line: assert_param error line source number
-  * @retval None
-  */
 void assert_failed(uint8_t *file, uint32_t line)
 {
-  /* USER CODE BEGIN 6 */
-  /* User can add his own implementation to report the file name and line number,
-     ex: printf("Wrong parameters value: file %s on line %d\r\n", file, line) */
-  /* USER CODE END 6 */
 }
-#endif /* USE_FULL_ASSERT */
+#endif

@@ -19,6 +19,9 @@ static uint8_t  balas_pend = 0;
 static bool     pendiente_pts = false;
 static uint16_t puntos_pend = 0;
 
+static bool     pendiente_tiempo = false;
+static uint8_t  tiempo_pend = 5;
+
 static bool     pendiente_fin = false; // petición para escribir FIN DE PARTIDA arriba
 
 // Envía un nibble (4 bits) con un pulso en E
@@ -54,9 +57,16 @@ void lcd_mostrar_puntos(uint16_t puntos)
     pendiente_pts = true;
 }
 
+void lcd_mostrar_tiempo(uint8_t segundos)
+{
+    tiempo_pend = segundos;
+    pendiente_tiempo = true;
+}
+
 void lcd_mostrar_fin(void)
 {
     pendiente = false;                 // evita que un refresco de balas lo pise
+    pendiente_tiempo = false;
     pendiente_fin = true;
 }
 
@@ -85,14 +95,26 @@ void lcd_update(void)
     if (pendiente) {
         pendiente = false;
 
-        char txt[17] = "BALAS: 00       ";
+        char txt[17] = "BALAS: 00 T: 05s";
         txt[7] = (char)('0' + balas_pend / 10);
         txt[8] = (char)('0' + balas_pend % 10);
+        txt[13] = (char)('0' + (tiempo_pend / 10) % 10);
+        txt[14] = (char)('0' + (tiempo_pend % 10));
 
         lcd_comando(0x80);                  // cursor al principio de la línea 1
         for (uint8_t i = 0; i < 16; i++) lcd_dato((uint8_t)txt[i]);
     }
+    // Actualización rápida solo de los segundos en columnas 10..15 (0x8A)
+    if (pendiente_tiempo) {
+        pendiente_tiempo = false;
 
+        char txt[7] = "T: 00s";
+        txt[3] = (char)('0' + (tiempo_pend / 10) % 10);
+        txt[4] = (char)('0' + (tiempo_pend % 10));
+
+        lcd_comando(0x8A);
+        for (uint8_t i = 0; i < 6; i++) lcd_dato((uint8_t)txt[i]);
+        }
     // Escritura de FIN DE PARTIDA en la línea 1 (deja intacta la línea 2 con los puntos)
     if (pendiente_fin) {
         pendiente_fin = false;
