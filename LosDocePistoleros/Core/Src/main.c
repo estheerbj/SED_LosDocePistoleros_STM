@@ -124,7 +124,7 @@ int main(void)
         laser_pulso();
     }
     laser_update();
-    //fotodiodo_update();
+    fotodiodo_update();
     puntuacion_update();
 
     /* Si el fotodiodo i detecta el láser, activa la secuencia de su servo i */
@@ -136,7 +136,7 @@ int main(void)
     servo_update();
 
     // Fin de partida
-    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el alser no esta activo
+    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el laser no esta activo
     HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, fin ? GPIO_PIN_SET : GPIO_PIN_RESET);  // LED rojo
 
     if (trigger_cambio()) {
@@ -145,8 +145,8 @@ int main(void)
     }
 
     if (puntuacion_cambio()) {
-            lcd_mostrar_puntos(puntuacion_get_actual());
-        }
+        lcd_mostrar_puntos(puntuacion_get_actual());
+    }
   }
   /* USER CODE END 3 */
 }

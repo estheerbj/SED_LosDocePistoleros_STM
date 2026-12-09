@@ -4,8 +4,8 @@
 #include "main.h"
 #include <stdbool.h>
 
-#define BALAS_MAX           10      // máximo de pulsaciones del botón
-#define RETROCESO        1000    // mínimo entre disparos
+#define BALAS_MAX           30      // máximo de pulsaciones del botón
+#define RETROCESO        100    // mínimo entre disparos
 
 void    trigger_exti(uint16_t GPIO_Pin);  // la llama HAL_GPIO_EXTI_Callback en cuanto se pulsa el botón
 bool    trigger_consume(void);            // true si se puede disparar y entonces se gasta una bala
