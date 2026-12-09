@@ -26,27 +26,27 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <stdbool.h>
 #include "trigger.h"
 #include "laser.h"
 #include "lcd.h"
 #include "fotodiodo.h"
 #include "puntuacion.h"
 #include "servo.h"
-#include "tiempo.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-typedef enum{
-	REPOSO,
-	JUGANDO,
-	FIN
-}EstadoPartida;
+typedef enum {
+    ESTADO_INICIO = 0,
+    ESTADO_JUGANDO,
+    ESTADO_FIN_PARTIDA
+} EstadoJuego_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define DEBOUNCE_INICIO_MS  50
+#define TIEMPO_ESPERA_REINICIO_MS  2000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -57,44 +57,24 @@ typedef enum{
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-static EstadoPartida estado_partida = REPOSO;
+static EstadoJuego_t estado_actual = ESTADO_INICIO;
+static bool          estado_nuevo  = true;
+static uint32_t      t_estado_ms   = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-static bool boton_inicio_pulsado(void);
-static void iniciar_nueva_partida(void);
+static void cambiar_estado(EstadoJuego_t nuevo);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* Función auxiliar con detección de flanco y antirrebote para el botón de inicio (PA0) */
-static bool boton_inicio_pulsado(void)
+static void cambiar_estado(EstadoJuego_t nuevo)
 {
-    static uint8_t  anterior = 0;
-    static uint32_t t_ultimo = 0;
-    uint8_t  actual = (HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin) == GPIO_PIN_SET) ? 1 : 0;
-    uint32_t ahora  = HAL_GetTick();
-    bool     evento = false;
-
-    if (actual && !anterior && (ahora - t_ultimo) > 50U) {
-        t_ultimo = ahora;
-        evento   = true;
-    }
-    anterior = actual;
-    return evento;
-}
-
-/* Prepara todos los módulos para arrancar una partida limpia */
-static void iniciar_nueva_partida(void)
-{
-    trigger_reset();
-    puntuacion_init();
-    servo_reset();
-    lcd_mostrar_balas(trigger_balas());
-    lcd_mostrar_puntos(puntuacion_get_actual());
-    tiempo_iniciar();
+    estado_actual = nuevo;
+    estado_nuevo  = true;
+    t_estado_ms   = HAL_GetTick();
 }
 /* USER CODE END 0 */
 
@@ -138,98 +118,120 @@ int main(void)
   lcd_init();
   fotodiodo_init();
   puntuacion_init();
-  tiempo_init();
   servo_init();
 
-  lcd_mostrar_balas(trigger_balas());
-  lcd_mostrar_puntos(puntuacion_get_actual());
+  cambiar_estado(ESTADO_INICIO);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
   while (1)
   {
-	  /* USER CODE END WHILE */
+    /* USER CODE END WHILE */
 
-	  /* USER CODE BEGIN 3 */
-	  switch (estado_partida)
-	  {
-	      case REPOSO:
-	           /* LED verde fijo: esperando botón de inicio (PA0) */
-	           HAL_GPIO_WritePin(GPIOD, LD1_Pin, GPIO_PIN_SET);
-	           HAL_GPIO_WritePin(GPIOD, LD2_Pin | LD3_Pin, GPIO_PIN_RESET);
+    /* USER CODE BEGIN 3 */
+    uint32_t ahora = HAL_GetTick();
 
-	           /* Descarta pulsaciones del gatillo mientras no haya empezado la partida */
-	           (void)trigger_consume();
+    /* Actualización continua de periféricos no bloqueantes */
+    lcd_update();
+    laser_update();
+    fotodiodo_update();
+    servo_update();
 
-	            if (boton_inicio_pulsado()) {
-	                iniciar_nueva_partida();
-	                estado_partida = JUGANDO;
-	            }
-	            break;
+    switch (estado_actual)
+    {
+        case ESTADO_INICIO:
+            if (estado_nuevo)
+            {
+                estado_nuevo = false;
+                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET); /* Apaga LED rojo */
+                trigger_reset();
+                puntuacion_init();
 
-	       case JUGANDO:
-	            /* LED naranja encendido durante la partida */
-	            HAL_GPIO_WritePin(GPIOD, LD2_Pin, GPIO_PIN_SET);
-	            HAL_GPIO_WritePin(GPIOD, LD1_Pin | LD3_Pin, GPIO_PIN_RESET);
+                lcd_mostrar_puntos(puntuacion_get_actual());
+                lcd_mostrar_balas(trigger_balas());
 
-	            /* Cuenta atrás de 5 s por bala (resta 1 bala si se agota el tiempo) */
-	            tiempo_update();
+                /* Limpia posibles impactos residuales antes de empezar */
+                for (uint8_t i = 0; i < NUM_SERVOS; i++)
+                {
+                    (void)fotodiodo_impacto(i);
+                }
+            }
 
-	            /* Disparo del jugador */
-	            if (trigger_consume()) {
-	                laser_pulso();
-	                if (trigger_sin_balas()) {
-	                    tiempo_detener();
-	                 } else {
-	                    tiempo_reiniciar();     /* Reinicia cuenta atrás a 05s para la siguiente bala */
-	                 }
-	            }
+            /* Pulsa el gatillo una vez para iniciar la partida */
+            if (trigger_consume())
+            {
+                cambiar_estado(ESTADO_JUGANDO);
+            }
+            break;
 
-	            /* Lectura de impactos y actualización de puntuación y caída de botellas */
-	            fotodiodo_update();           /* Descomentar cuando estén conectados los fotodiodos */
-	            puntuacion_update();
+        case ESTADO_JUGANDO:
+        	ESTADO_JUGANDO:
+        	            if (estado_nuevo)
+        	            {
+        	                estado_nuevo = false;
+        	                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
+        	                trigger_reset();
+        	                puntuacion_init();
+        	                lcd_mostrar_puntos(puntuacion_get_actual());
+        	                lcd_mostrar_balas(trigger_balas());
+        	            }
 
-	            for (uint8_t i = 0; i < NUM_SERVOS; i++) {
-	                if (fotodiodo_impacto(i)) {
-	                    servo_tumbar(i);
-	                }
-	            }
+        	            if (trigger_consume())
+        	            {
+        	                laser_pulso();
+        	            }
 
-	            /* Transición a FIN cuando no quedan balas y ha terminado el último pulso láser */
-	            if (trigger_sin_balas() && !laser_activo()) {
-	                tiempo_detener();
-	                estado_partida = FIN;
-	            }
-	            break;
+            /* 2. Comprobación de impactos y tumbado de dianas */
+            for (uint8_t i = 0; i < NUM_SERVOS; i++)
+            {
+                if (fotodiodo_impacto(i))
+                {
+                    servo_tumbar(i);
+                }
+            }
 
-	       case FIN:
-	            /* LED rojo fijo: partida terminada */
-	            HAL_GPIO_WritePin(GPIOD, LD3_Pin, GPIO_PIN_SET);
-	            HAL_GPIO_WritePin(GPIOD, LD1_Pin | LD2_Pin, GPIO_PIN_RESET);
+            /* 3. Lógica de puntuación y actualización selectiva del LCD */
+            puntuacion_update();
 
-	            (void)trigger_consume();
+            if (trigger_cambio())
+            {
+                lcd_mostrar_balas(trigger_balas());
+            }
 
-	            /* Permite reiniciar una nueva partida al volver a pulsar PA0 */
-	            if (boton_inicio_pulsado()) {
-	                iniciar_nueva_partida();
-	                estado_partida = JUGANDO;
-	            }
-	            break;
-	   }
+            if (puntuacion_cambio())
+            {
+                lcd_mostrar_puntos(puntuacion_get_actual());
+            }
 
-	   /* Tareas periféricas no bloqueantes (se ejecutan en cualquier estado) */
-	   laser_update();
-	   servo_update();
+            /* 4. Transición a fin de partida al agotar munición y terminar el pulso */
+            if (trigger_sin_balas() && !laser_activo())
+            {
+                cambiar_estado(ESTADO_FIN_PARTIDA);
+            }
+            break;
 
-	   if (trigger_cambio()) {
-	       lcd_mostrar_balas(trigger_balas());
-	   }
-	   if (puntuacion_cambio()) {
-	       lcd_mostrar_puntos(puntuacion_get_actual());
-	   }
+        case ESTADO_FIN_PARTIDA:
+        if (estado_nuevo)
+        {
+            estado_nuevo = false;
+            HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_SET); /* LED rojo encendido */
+            lcd_mostrar_fin();
+            lcd_mostrar_puntos(puntuacion_get_actual());
+        }
 
-	   lcd_update();
+        (void)trigger_consume();
+
+        if ((ahora - t_estado_ms) >= 10000)
+                    {
+                        cambiar_estado(ESTADO_INICIO);
+                    }
+            break;
+
+        default:
+             cambiar_estado(ESTADO_INICIO);
+                    break;
+    }
   }
   /* USER CODE END 3 */
 }

@@ -13,5 +13,6 @@ bool lcd_listo(void);
 void lcd_mostrar_puntos(uint16_t puntos);
 void lcd_mostrar_tiempo(uint8_t segundos);
 void lcd_mostrar_fin(void);// true cuando la inicialización ha terminado
+void lcd_mostrar_fin_partida(void);
 
 #endif
