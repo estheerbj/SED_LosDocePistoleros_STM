@@ -12,5 +12,6 @@ void lcd_mostrar_balas(uint8_t balas);  // pide mostrar
 bool lcd_listo(void);
 void lcd_mostrar_puntos(uint16_t puntos);
 void lcd_mostrar_fin(void);// true cuando la inicialización ha terminado
+void lcd_mostrar_fin_partida(void);
 
 #endif

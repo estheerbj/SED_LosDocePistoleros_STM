@@ -26,6 +26,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <stdbool.h>
 #include "trigger.h"
 #include "laser.h"
 #include "lcd.h"
@@ -36,12 +37,16 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+typedef enum {
+    ESTADO_INICIO = 0,
+    ESTADO_JUGANDO,
+    ESTADO_FIN_PARTIDA
+} EstadoJuego_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-
+#define TIEMPO_ESPERA_REINICIO_MS  2000U
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -52,18 +57,25 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-
+static EstadoJuego_t estado_actual = ESTADO_INICIO;
+static bool          estado_nuevo  = true;
+static uint32_t      t_estado_ms   = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-
+static void cambiar_estado(EstadoJuego_t nuevo);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+static void cambiar_estado(EstadoJuego_t nuevo)
+{
+    estado_actual = nuevo;
+    estado_nuevo  = true;
+    t_estado_ms   = HAL_GetTick();
+}
 /* USER CODE END 0 */
 
 /**
@@ -108,7 +120,7 @@ int main(void)
   puntuacion_init();
   servo_init();
 
-  lcd_mostrar_puntos(puntuacion_get_actual());
+  cambiar_estado(ESTADO_INICIO);
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -118,34 +130,107 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    lcd_update();                          // avanza la inicialización / escribe
+    uint32_t ahora = HAL_GetTick();
 
-    if (trigger_consume()) {
-        laser_pulso();
-    }
+    /* Actualización continua de periféricos no bloqueantes */
+    lcd_update();
     laser_update();
     fotodiodo_update();
-    puntuacion_update();
-
-    /* Si el fotodiodo i detecta el láser, activa la secuencia de su servo i */
-    for (uint8_t i = 0; i < NUM_SERVOS; i++) {
-        if (fotodiodo_impacto(i)) {
-             servo_tumbar(i);
-        }
-    }
     servo_update();
 
-    // Fin de partida
-    bool fin = trigger_sin_balas() && !laser_activo(); // no quedan balas y el laser no esta activo
-    HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, fin ? GPIO_PIN_SET : GPIO_PIN_RESET);  // LED rojo
+    switch (estado_actual)
+    {
+        case ESTADO_INICIO:
+            if (estado_nuevo)
+            {
+                estado_nuevo = false;
+                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET); /* Apaga LED rojo */
+                trigger_reset();
+                puntuacion_init();
 
-    if (trigger_cambio()) {
-        // LCD
-        lcd_mostrar_balas(trigger_balas());
-    }
+                lcd_mostrar_puntos(puntuacion_get_actual());
+                lcd_mostrar_balas(trigger_balas());
 
-    if (puntuacion_cambio()) {
-        lcd_mostrar_puntos(puntuacion_get_actual());
+                /* Limpia posibles impactos residuales antes de empezar */
+                for (uint8_t i = 0; i < NUM_SERVOS; i++)
+                {
+                    (void)fotodiodo_impacto(i);
+                }
+            }
+
+            /* Pulsa el gatillo una vez para iniciar la partida */
+            if (trigger_consume())
+            {
+                cambiar_estado(ESTADO_JUGANDO);
+            }
+            break;
+
+        case ESTADO_JUGANDO:
+        	ESTADO_JUGANDO:
+        	            if (estado_nuevo)
+        	            {
+        	                estado_nuevo = false;
+        	                HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
+        	                trigger_reset();
+        	                puntuacion_init();
+        	                lcd_mostrar_puntos(puntuacion_get_actual());
+        	                lcd_mostrar_balas(trigger_balas());
+        	            }
+
+        	            if (trigger_consume())
+        	            {
+        	                laser_pulso();
+        	            }
+
+            /* 2. Comprobación de impactos y tumbado de dianas */
+            for (uint8_t i = 0; i < NUM_SERVOS; i++)
+            {
+                if (fotodiodo_impacto(i))
+                {
+                    servo_tumbar(i);
+                }
+            }
+
+            /* 3. Lógica de puntuación y actualización selectiva del LCD */
+            puntuacion_update();
+
+            if (trigger_cambio())
+            {
+                lcd_mostrar_balas(trigger_balas());
+            }
+
+            if (puntuacion_cambio())
+            {
+                lcd_mostrar_puntos(puntuacion_get_actual());
+            }
+
+            /* 4. Transición a fin de partida al agotar munición y terminar el pulso */
+            if (trigger_sin_balas() && !laser_activo())
+            {
+                cambiar_estado(ESTADO_FIN_PARTIDA);
+            }
+            break;
+
+        case ESTADO_FIN_PARTIDA:
+        if (estado_nuevo)
+        {
+            estado_nuevo = false;
+            HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_SET); /* LED rojo encendido */
+            lcd_mostrar_fin();
+            lcd_mostrar_puntos(puntuacion_get_actual());
+        }
+
+        (void)trigger_consume();
+
+        if ((ahora - t_estado_ms) >= 10000)
+                    {
+                        cambiar_estado(ESTADO_INICIO);
+                    }
+            break;
+
+        default:
+             cambiar_estado(ESTADO_INICIO);
+                    break;
     }
   }
   /* USER CODE END 3 */
