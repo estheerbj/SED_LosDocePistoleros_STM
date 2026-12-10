@@ -41,13 +41,16 @@
 typedef enum {
     ESTADO_INICIO = 0,
     ESTADO_JUGANDO,
-    ESTADO_FIN_PARTIDA
+    ESTADO_FIN_PARTIDA,
+	ESTADO_REINICIO
 } EstadoJuego_t;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define TIEMPO_ESPERA_REINICIO_MS  2000U
+#define TIEMPO_ESPERA_REINICIO_MS  2000
+#define TIEMPO_CARTEL_REINICIO_MS  1500
+#define DEBOUNCE_BOTON_AZUL_MS     50
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -67,6 +70,7 @@ static uint32_t      t_estado_ms   = 0U;
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 static void cambiar_estado(EstadoJuego_t nuevo);
+static bool boton_azul_pulsado(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -76,6 +80,23 @@ static void cambiar_estado(EstadoJuego_t nuevo)
     estado_actual = nuevo;
     estado_nuevo  = true;
     t_estado_ms   = HAL_GetTick();
+}
+
+static bool boton_azul_pulsado(void)
+{
+    static uint8_t  anterior = 0U;
+    static uint32_t t_ultimo = 0U;
+    uint8_t  actual = (HAL_GPIO_ReadPin(GPIOA, GPIO_PIN_0) == GPIO_PIN_SET) ? 1U : 0U;
+    uint32_t ahora  = HAL_GetTick();
+    bool     evento = false;
+
+    if (actual && !anterior && (ahora - t_ultimo) >= DEBOUNCE_BOTON_AZUL_MS)
+    {
+        t_ultimo = ahora;
+        evento   = true;
+    }
+    anterior = actual;
+    return evento;
 }
 /* USER CODE END 0 */
 
@@ -113,6 +134,12 @@ int main(void)
     laser_update();
     fotodiodo_update();
     servo_update();
+
+    /* Botón azul (PA0): muestra REINICIO PARTIDA y vuelve al estado inicial */
+    if ((estado_actual != ESTADO_REINICIO) && boton_azul_pulsado())
+    {
+         cambiar_estado(ESTADO_REINICIO);
+    }
 
     switch (estado_actual)
     {
@@ -214,6 +241,22 @@ int main(void)
                 cambiar_estado(ESTADO_INICIO);
             }
             break;
+        case ESTADO_REINICIO:
+             if (estado_nuevo)
+             {
+                 estado_nuevo = false;
+                 tiempo_detener();
+                 HAL_GPIO_WritePin(GPIOD, GPIO_PIN_14, GPIO_PIN_RESET);
+                 lcd_mostrar_reinicio();
+             }
+
+             (void)trigger_consume();
+
+             if ((ahora - t_estado_ms) >= TIEMPO_CARTEL_REINICIO_MS)
+             {
+                 cambiar_estado(ESTADO_INICIO);
+             }
+             break;
 
         default:
             cambiar_estado(ESTADO_INICIO);
