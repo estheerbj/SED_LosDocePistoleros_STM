@@ -22,6 +22,8 @@ static uint16_t puntos_pend = 0;
 static bool     pendiente_tiempo = false;
 static uint8_t  tiempo_pend = 5;
 
+static bool     pendiente_reinicio = false;
+
 static bool     pendiente_fin = false; // petición para escribir FIN DE PARTIDA arriba
 
 // Envía un nibble (4 bits) con un pulso en E
@@ -68,6 +70,14 @@ void lcd_mostrar_fin(void)
     pendiente = false;                 // evita que un refresco de balas lo pise
     pendiente_tiempo = false;
     pendiente_fin = true;
+}
+
+void lcd_mostrar_reinicio(void)
+{
+    pendiente = false;
+    pendiente_tiempo = false;
+    pendiente_fin = false;
+    pendiente_reinicio = true;
 }
 
 void lcd_update(void)
@@ -123,6 +133,15 @@ void lcd_update(void)
         lcd_comando(0x80);                  // cursor al principio de la línea 1
         for (uint8_t i = 0; i < 16; i++) lcd_dato((uint8_t)txt[i]);
     }
+
+    if (pendiente_reinicio) {
+        pendiente_reinicio = false;
+
+        const char txt[17] = "REINICIO PARTIDA";
+        lcd_comando(0x80);
+        for (uint8_t i = 0; i < 16; i++) lcd_dato((uint8_t)txt[i]);
+    }
+
 
     // Escritura de puntos en la línea 2
     if (pendiente_pts) {
