@@ -181,17 +181,12 @@ int main(void)
                 tiempo_iniciar();
             }
 
-            /* Cuenta atrás de 5 s por bala */
+            /* Cuenta atrás de 1 minuto (60 s) de partida */
             tiempo_update();
 
             if (trigger_consume())
             {
                 laser_pulso();
-                if (trigger_sin_balas()) {
-                    tiempo_detener();
-                } else {
-                    tiempo_reiniciar();
-                }
             }
 
             /* 2. Comprobación de impactos y tumbado de dianas */
@@ -217,7 +212,7 @@ int main(void)
             }
 
             /* 4. Transición a fin de partida al agotar munición y terminar el pulso */
-            if (trigger_sin_balas() && !laser_activo())
+            if (tiempo_agotado() || (trigger_sin_balas() && !laser_activo()))
             {
                 tiempo_detener();
                 cambiar_estado(ESTADO_FIN_PARTIDA);
