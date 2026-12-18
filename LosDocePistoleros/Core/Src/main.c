@@ -255,7 +255,7 @@ int main(void)
             }
 
             /* 4. Transición a fin de partida al agotar munición y terminar el pulso */
-            if (trigger_sin_balas() && !laser_activo())
+            if (tiempo_agotado() || (trigger_sin_balas() && !laser_activo()))
             {
                 tiempo_detener();
                 cambiar_estado(ESTADO_FIN_PARTIDA);
